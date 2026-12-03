@@ -81,6 +81,16 @@ export class MarinadeMsolValidator extends BaseValidator {
     if (feePayer !== userAddress) {
       return this.blocked('Fee payer is not user address', { feePayer });
     }
+    // Marinade pays deposits, unstakes and claims to the user, so a
+    // different requested receiver cannot be honoured.
+    if (
+      isNonEmptyString(args?.receiverAddress) &&
+      args.receiverAddress !== userAddress
+    ) {
+      return this.blocked('mSOL transactions always pay the user', {
+        receiverAddress: args.receiverAddress,
+      });
+    }
     const declared = this.resolveDeclaredAmounts(args, transactionType);
     if ('isValid' in declared) return declared;
 
@@ -345,7 +355,7 @@ export class MarinadeMsolValidator extends BaseValidator {
     }
 
     // Marinade pays the claim to the ticket beneficiary, which is the user
-    // who ordered the unstake, so the receiver is always the user.
+    // who ordered the unstake.
     return this.checkAccounts(claim, 'Claim', [
       MARINADE_STATE,
       RESERVE_PDA,

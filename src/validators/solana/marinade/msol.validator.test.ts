@@ -302,17 +302,6 @@ describe('MarinadeMsolValidator via Shield', () => {
       expect(result.isValid).toBe(false);
     });
 
-    it('accepts a withdraw paying the user when another receiver is declared', () => {
-      const result = shield.validate({
-        yieldId,
-        unsignedTransaction: MSOL_FIXTURES.withdraw,
-        userAddress: FIXTURE_USER,
-        args: { receiverAddress: FIXTURE_RECEIVER },
-      });
-
-      expect(result.isValid).toBe(true);
-    });
-
     it('rejects an instruction with an extra account', () => {
       const tampered = mutate(MSOL_FIXTURES.stake, (tx) => {
         tx.instructions[0].keys.push({
@@ -434,6 +423,40 @@ describe('MarinadeMsolValidator declared amounts', () => {
           validateWithArgs(MSOL_FIXTURES[name], { shareAmount: '1' }).isValid,
         ).toBe(false);
       });
+    },
+  );
+});
+
+describe('MarinadeMsolValidator receiver', () => {
+  function validateWithReceiver(
+    unsignedTransaction: string,
+    receiverAddress: string,
+  ) {
+    return shield.validate({
+      yieldId,
+      unsignedTransaction,
+      userAddress: FIXTURE_USER,
+      args: { receiverAddress },
+    });
+  }
+
+  it.each([
+    ['stake'],
+    ['unstakeInstant'],
+    ['unstakeDelayed'],
+    ['withdraw'],
+  ] as const)('rejects %s when another receiver is declared', (name) => {
+    expect(
+      validateWithReceiver(MSOL_FIXTURES[name], FIXTURE_RECEIVER).isValid,
+    ).toBe(false);
+  });
+
+  it.each([['stake'], ['withdraw']] as const)(
+    'accepts %s when the declared receiver is the user',
+    (name) => {
+      expect(
+        validateWithReceiver(MSOL_FIXTURES[name], FIXTURE_USER).isValid,
+      ).toBe(true);
     },
   );
 });
