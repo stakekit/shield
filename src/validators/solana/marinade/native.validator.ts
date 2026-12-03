@@ -71,6 +71,9 @@ export class MarinadeNativeValidator extends BaseValidator {
     if (feePayer !== userAddress) {
       return this.blocked('Fee payer is not user address', { feePayer });
     }
+    if (isNonEmptyString(args?.shareAmount)) {
+      return this.blocked('Marinade Native has no shares to declare');
+    }
     const declaredAmount = isNonEmptyString(args?.amount)
       ? args.amount
       : undefined;

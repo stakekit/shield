@@ -5,7 +5,10 @@ import {
   ValidationContext,
   ValidationResult,
 } from '../../../types';
-import { matchesDeclaredAmount } from '../../../utils/amount';
+import {
+  matchesDeclaredAmount,
+  matchesDeclaredAmountWithinMargin,
+} from '../../../utils/amount';
 import { isNonEmptyString } from '../../../utils/validation';
 import { BaseValidator } from '../../base.validator';
 import {
@@ -36,12 +39,16 @@ import {
   MARINADE_TICKET_MAX_LAMPORTS,
   MSOL_MINT,
   MSOL_MINT_AUTHORITY_PDA,
+  MSOL_UNSTAKE_SHARE_MARGIN,
   RESERVE_PDA,
 } from './constants';
 
 const AMOUNT_INSTRUCTION_LENGTH = 16;
 const BASE_UNITS = /^[0-9]+$/;
 const DISCRIMINATOR_LENGTH = 8;
+
+type AmountCheck = (amount: bigint) => boolean;
+type DeclaredAmounts = { amount?: string; shareAmount?: string };
 
 /**
  * Validates transactions for Marinade liquid staking (mSOL):
@@ -74,32 +81,27 @@ export class MarinadeMsolValidator extends BaseValidator {
     if (feePayer !== userAddress) {
       return this.blocked('Fee payer is not user address', { feePayer });
     }
-    const declaredAmount = isNonEmptyString(args?.amount)
-      ? args.amount
-      : undefined;
-    if (declaredAmount !== undefined && !BASE_UNITS.test(declaredAmount)) {
-      return this.blocked('Declared amount is not an integer in base units', {
-        declared: declaredAmount,
-      });
-    }
+    const declared = this.resolveDeclaredAmounts(args, transactionType);
+    if ('isValid' in declared) return declared;
 
     switch (transactionType) {
       case TransactionType.CREATE_ACCOUNT:
         return this.validateCreateAccount(instructions, userAddress);
       case TransactionType.STAKE:
-        return this.validateDeposit(instructions, userAddress, declaredAmount);
-      case TransactionType.UNSTAKE:
+        return this.validateDeposit(instructions, userAddress, (amount) =>
+          matchesDeclaredAmount(amount, declared.amount),
+        );
+      case TransactionType.UNSTAKE: {
+        const matchesShares: AmountCheck = (amount) =>
+          matchesDeclaredAmountWithinMargin(
+            amount,
+            declared.shareAmount,
+            MSOL_UNSTAKE_SHARE_MARGIN,
+          );
         return instructions.length === 1
-          ? this.validateLiquidUnstake(
-              instructions,
-              userAddress,
-              declaredAmount,
-            )
-          : this.validateOrderUnstake(
-              instructions,
-              userAddress,
-              declaredAmount,
-            );
+          ? this.validateLiquidUnstake(instructions, userAddress, matchesShares)
+          : this.validateOrderUnstake(instructions, userAddress, matchesShares);
+      }
       case TransactionType.WITHDRAW:
         return this.validateClaim(instructions, userAddress);
       default:
@@ -107,6 +109,40 @@ export class MarinadeMsolValidator extends BaseValidator {
           transactionType,
         });
     }
+  }
+
+  /**
+   * Reads the declared amounts. `amount` is in SOL lamports and applies to
+   * deposits; `shareAmount` is in mSOL base units and applies to unstakes.
+   */
+  private resolveDeclaredAmounts(
+    args: ActionArguments | undefined,
+    transactionType: TransactionType,
+  ): DeclaredAmounts | ValidationResult {
+    const amount = isNonEmptyString(args?.amount) ? args.amount : undefined;
+    const shareAmount = isNonEmptyString(args?.shareAmount)
+      ? args.shareAmount
+      : undefined;
+    for (const value of [amount, shareAmount]) {
+      if (value !== undefined && !BASE_UNITS.test(value)) {
+        return this.blocked('Declared amount is not an integer in base units', {
+          declared: value,
+        });
+      }
+    }
+    if (amount !== undefined && shareAmount !== undefined) {
+      return this.blocked('Cannot declare both amount and shareAmount');
+    }
+    const isUnstake = transactionType === TransactionType.UNSTAKE;
+    if (isUnstake && amount !== undefined) {
+      return this.blocked(
+        'Declare unstakes with shareAmount in mSOL base units, not amount',
+      );
+    }
+    if (!isUnstake && shareAmount !== undefined) {
+      return this.blocked('Declared shareAmount is only valid for unstakes');
+    }
+    return { amount, shareAmount };
   }
 
   private validateCreateAccount(
@@ -140,7 +176,7 @@ export class MarinadeMsolValidator extends BaseValidator {
   private validateDeposit(
     instructions: SolanaInstruction[],
     userAddress: string,
-    declaredAmount: string | undefined,
+    matches: AmountCheck,
   ): ValidationResult {
     if (instructions.length !== 1) {
       return this.invalidCount(TransactionType.STAKE, 1, instructions);
@@ -149,7 +185,7 @@ export class MarinadeMsolValidator extends BaseValidator {
     const dataError = this.checkAmountInstruction(
       deposit,
       MARINADE_DISCRIMINATORS.deposit,
-      declaredAmount,
+      matches,
     );
     if (dataError !== undefined)
       return this.blocked(`Invalid deposit: ${dataError}`);
@@ -172,13 +208,13 @@ export class MarinadeMsolValidator extends BaseValidator {
   private validateLiquidUnstake(
     instructions: SolanaInstruction[],
     userAddress: string,
-    declaredAmount: string | undefined,
+    matches: AmountCheck,
   ): ValidationResult {
     const [unstake] = instructions;
     const dataError = this.checkAmountInstruction(
       unstake,
       MARINADE_DISCRIMINATORS.liquidUnstake,
-      declaredAmount,
+      matches,
     );
     if (dataError !== undefined)
       return this.blocked(`Invalid liquid unstake: ${dataError}`);
@@ -202,7 +238,7 @@ export class MarinadeMsolValidator extends BaseValidator {
   private validateOrderUnstake(
     instructions: SolanaInstruction[],
     userAddress: string,
-    declaredAmount: string | undefined,
+    matches: AmountCheck,
   ): ValidationResult {
     if (instructions.length !== 2) {
       return this.invalidCount(TransactionType.UNSTAKE, '1 or 2', instructions);
@@ -214,7 +250,7 @@ export class MarinadeMsolValidator extends BaseValidator {
     const dataError = this.checkAmountInstruction(
       orderUnstake,
       MARINADE_DISCRIMINATORS.orderUnstake,
-      declaredAmount,
+      matches,
     );
     if (dataError !== undefined)
       return this.blocked(`Invalid order unstake: ${dataError}`);
@@ -324,7 +360,7 @@ export class MarinadeMsolValidator extends BaseValidator {
   private checkAmountInstruction(
     instruction: SolanaInstruction,
     discriminator: Buffer,
-    declaredAmount: string | undefined,
+    matches: AmountCheck,
   ): string | undefined {
     if (instruction.programId !== MARINADE_PROGRAM_ID) {
       return 'not a Marinade instruction';
@@ -340,8 +376,8 @@ export class MarinadeMsolValidator extends BaseValidator {
     if (amount === 0n) {
       return 'amount must be greater than zero';
     }
-    if (!matchesDeclaredAmount(amount, declaredAmount)) {
-      return `amount ${amount} does not match declared amount ${declaredAmount}`;
+    if (!matches(amount)) {
+      return `amount ${amount} does not match the declared amount`;
     }
     return undefined;
   }

@@ -301,6 +301,15 @@ describe('MarinadeNativeValidator declared amount', () => {
     );
   });
 
+  it.each([['stake'], ['unstake'], ['withdraw']] as const)(
+    'rejects a declared shareAmount on %s',
+    (name) => {
+      expect(
+        validate(NATIVE_FIXTURES[name], { shareAmount: '1000000000' }).isValid,
+      ).toBe(false);
+    },
+  );
+
   it.each([['1.5'], ['-1'], ['abc']])(
     'rejects a declared amount of %p',
     (amount) => {

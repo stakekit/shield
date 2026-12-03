@@ -21,7 +21,8 @@ export type ActionArguments = {
   /**
    * Declared exit share amount in vault-share base units (wei integer string).
    * Same contract as `amount`: no decimal conversion.
-   * (not human-readable `shareAmount`). Used only for ERC-4626 `redeem` intent checks.
+   * (not human-readable `shareAmount`). Used for ERC-4626 `redeem` and Marinade mSOL
+   * unstake intent checks.
    */
   shareAmount?: string;
   /** Informational only: token decimals for the declared amount. Not used in comparison. */

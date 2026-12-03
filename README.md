@@ -249,6 +249,18 @@ shield.validate({
 - Default / underlying vault: **`"10"`** share wei.
 - Allocator / OAV target (`tx.to` in the registry's `allocatorVaults`): decimal-gap margin `10^(abs(inputDecimals − vaultDecimals) + 1)` — e.g. USDC 6 vs shares 18 → `10^13` — except a small hardcoded set of OAVs that stay at `"10"` for parity with the Yield API exit path.
 
+### Amount intent (`args`) — Marinade
+
+Amount checks are opt-in and use base-unit integer strings, as above.
+
+| Yield | Transaction | Pass to Shield | Match rule |
+| ----- | ----------- | -------------- | ---------- |
+| `solana-sol-marinade-staking` | Deposit (STAKE) | `args.amount` (SOL lamports) | Exact |
+| `solana-sol-marinade-staking` | Liquid or delayed unstake (UNSTAKE) | `args.shareAmount` (mSOL base units) | Within **1** (full-balance exits round up by one) |
+| `solana-sol-marinade-native-max-yield-staking` | STAKE, UNSTAKE, WITHDRAW | `args.amount` (SOL lamports) | Exact |
+
+The Yield API takes an mSOL exit `amount` in SOL and converts it to mSOL, so declare the mSOL amount in the built transaction as `shareAmount`. Shield blocks an mSOL unstake declared with `amount`, a `shareAmount` on any other Marinade transaction, and both fields together. Token account creation and ticket claims carry no amount.
+
 ## API Reference
 
 ### `shield.validate(request)`

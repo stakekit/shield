@@ -7,7 +7,7 @@ import {
   Transaction,
 } from '@solana/web3.js';
 import { Shield } from '../../../shield';
-import { TransactionType } from '../../../types';
+import { ActionArguments, TransactionType } from '../../../types';
 import { MARINADE_DISCRIMINATORS } from './constants';
 import {
   FIXTURE_RECEIVER,
@@ -327,46 +327,113 @@ describe('MarinadeMsolValidator via Shield', () => {
   });
 });
 
-describe('MarinadeMsolValidator declared amount', () => {
-  function validateWithAmount(unsignedTransaction: string, amount: string) {
+describe('MarinadeMsolValidator declared amounts', () => {
+  function validateWithArgs(
+    unsignedTransaction: string,
+    args: ActionArguments,
+  ) {
     return shield.validate({
       yieldId,
       unsignedTransaction,
       userAddress: FIXTURE_USER,
-      args: { amount },
+      args,
     });
   }
 
-  it.each([
-    ['stake', '1000000000'],
-    ['unstakeInstant', '500000000'],
-    ['unstakeDelayed', '500000000'],
-  ] as const)('accepts %s when the amount matches', (name, amount) => {
-    expect(validateWithAmount(MSOL_FIXTURES[name], amount).isValid).toBe(true);
+  describe('stake amount in SOL lamports', () => {
+    it('accepts a matching amount', () => {
+      expect(
+        validateWithArgs(MSOL_FIXTURES.stake, { amount: '1000000000' }).isValid,
+      ).toBe(true);
+    });
+
+    it.each([['999999999'], ['1000000001'], ['1']])(
+      'rejects an amount of %s',
+      (amount) => {
+        expect(validateWithArgs(MSOL_FIXTURES.stake, { amount }).isValid).toBe(
+          false,
+        );
+      },
+    );
+
+    it.each([['1.5'], ['-1'], ['0x10'], ['1e9']])(
+      'rejects a declared amount of %p',
+      (amount) => {
+        expect(validateWithArgs(MSOL_FIXTURES.stake, { amount }).isValid).toBe(
+          false,
+        );
+      },
+    );
+
+    it('rejects a declared shareAmount', () => {
+      expect(
+        validateWithArgs(MSOL_FIXTURES.stake, { shareAmount: '1000000000' })
+          .isValid,
+      ).toBe(false);
+    });
   });
 
-  it.each([
-    ['stake', '999999999'],
-    ['stake', '1'],
-    ['unstakeInstant', '500000001'],
-    ['unstakeDelayed', '499999999'],
-  ] as const)('rejects %s when the amount is %s', (name, amount) => {
-    expect(validateWithAmount(MSOL_FIXTURES[name], amount).isValid).toBe(false);
-  });
+  describe.each([['unstakeInstant'], ['unstakeDelayed']] as const)(
+    '%s shareAmount in mSOL base units',
+    (name) => {
+      const fixture = MSOL_FIXTURES[name];
 
-  it.each([['1.5'], ['-1'], ['0x10'], ['1e9']])(
-    'rejects a declared amount of %p',
-    (amount) => {
-      expect(validateWithAmount(MSOL_FIXTURES.stake, amount).isValid).toBe(
-        false,
+      it.each([['500000000'], ['499999999'], ['500000001']])(
+        'accepts a shareAmount of %s',
+        (shareAmount) => {
+          expect(validateWithArgs(fixture, { shareAmount }).isValid).toBe(true);
+        },
+      );
+
+      it.each([['499999998'], ['500000002'], ['1']])(
+        'rejects a shareAmount of %s',
+        (shareAmount) => {
+          expect(validateWithArgs(fixture, { shareAmount }).isValid).toBe(
+            false,
+          );
+        },
+      );
+
+      it('rejects a declared amount, which is in SOL', () => {
+        expect(validateWithArgs(fixture, { amount: '500000000' }).isValid).toBe(
+          false,
+        );
+      });
+
+      it('rejects declaring both amount and shareAmount', () => {
+        expect(
+          validateWithArgs(fixture, {
+            amount: '500000000',
+            shareAmount: '500000000',
+          }).isValid,
+        ).toBe(false);
+      });
+
+      it.each([['1.5'], ['-1'], ['0x10']])(
+        'rejects a declared shareAmount of %p',
+        (shareAmount) => {
+          expect(validateWithArgs(fixture, { shareAmount }).isValid).toBe(
+            false,
+          );
+        },
       );
     },
   );
 
-  it.each([['createAccount'], ['withdraw']] as const)(
-    'ignores the declared amount on %s, which carries none',
+  describe.each([['createAccount'], ['withdraw']] as const)(
+    '%s, which carries no amount',
     (name) => {
-      expect(validateWithAmount(MSOL_FIXTURES[name], '1').isValid).toBe(true);
+      it('ignores a declared amount', () => {
+        expect(
+          validateWithArgs(MSOL_FIXTURES[name], { amount: '1' }).isValid,
+        ).toBe(true);
+      });
+
+      it('rejects a declared shareAmount', () => {
+        expect(
+          validateWithArgs(MSOL_FIXTURES[name], { shareAmount: '1' }).isValid,
+        ).toBe(false);
+      });
     },
   );
 });
