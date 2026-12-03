@@ -259,7 +259,7 @@ Amount checks are opt-in and use base-unit integer strings, as above.
 | `solana-sol-marinade-staking` | Liquid or delayed unstake (UNSTAKE) | `args.shareAmount` (mSOL base units) | Within **1** (full-balance exits round up by one) |
 | `solana-sol-marinade-native-max-yield-staking` | STAKE, UNSTAKE, WITHDRAW | `args.amount` (SOL lamports) | Exact |
 
-The Yield API takes an mSOL exit `amount` in SOL and converts it to mSOL, so declare the mSOL amount in the built transaction as `shareAmount`. Shield blocks an mSOL unstake declared with `amount`, a `shareAmount` on any other Marinade transaction, and both fields together. Token account creation and ticket claims carry no amount.
+The Yield API takes an mSOL exit `amount` in SOL and converts it to mSOL, so declare unstakes in mSOL as `shareAmount`. Take it from the user's request, never from the transaction being validated: for a full exit, the user's mSOL balance in base units; for a partial exit, the requested SOL amount converted at the same mSOL price the Yield API used. Shield blocks an mSOL unstake declared with `amount`, a `shareAmount` on any other Marinade transaction, and both fields together. Token account creation and ticket claims carry no amount.
 
 ## API Reference
 
