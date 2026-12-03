@@ -30,8 +30,12 @@ export const MARINADE_DISCRIMINATORS = {
 } as const;
 
 export const MARINADE_TICKET_ACCOUNT_SPACE = 88n;
-/** Rent-exempt minimum for an 88-byte account: (88 + 128) * 6960 lamports. */
-export const MARINADE_TICKET_RENT_LAMPORTS = 1_503_360n;
+/**
+ * Upper limit for funding a ticket account. The module funds it with the live
+ * rent-exempt minimum for 88 bytes, which is below this limit and may drop
+ * further. Underfunded tickets fail on-chain.
+ */
+export const MARINADE_TICKET_MAX_LAMPORTS = 1_503_360n;
 
 export const NATIVE_STAKE_AUTHORITY =
   'stWirqFCf2Uts1JBL1Jsd3r6VBWhgnpdPxCTe1MFjrq';

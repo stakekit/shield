@@ -33,7 +33,7 @@ import {
   MARINADE_PROGRAM_ID,
   MARINADE_STATE,
   MARINADE_TICKET_ACCOUNT_SPACE,
-  MARINADE_TICKET_RENT_LAMPORTS,
+  MARINADE_TICKET_MAX_LAMPORTS,
   MSOL_MINT,
   MSOL_MINT_AUTHORITY_PDA,
   RESERVE_PDA,
@@ -278,9 +278,9 @@ export class MarinadeMsolValidator extends BaseValidator {
       });
     }
     const lamports = readCreateWithSeedLamports(instruction);
-    if (lamports !== MARINADE_TICKET_RENT_LAMPORTS) {
-      return this.blocked('Ticket account is not funded with its exact rent', {
-        expected: MARINADE_TICKET_RENT_LAMPORTS.toString(),
+    if (lamports === 0n || lamports > MARINADE_TICKET_MAX_LAMPORTS) {
+      return this.blocked('Ticket account funding is zero or above the limit', {
+        max: MARINADE_TICKET_MAX_LAMPORTS.toString(),
         actual: lamports.toString(),
       });
     }

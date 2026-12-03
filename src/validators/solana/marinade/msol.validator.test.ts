@@ -231,9 +231,8 @@ describe('MarinadeMsolValidator via Shield', () => {
 
     it.each([
       ['with no lamports', 0n],
-      ['one lamport below its rent', 1_503_359n],
-      ['one lamport above its rent', 1_503_361n],
-      ['far above its rent', 100_000_000_000n],
+      ['one lamport above the limit', 1_503_361n],
+      ['far above the limit', 100_000_000_000n],
     ])('rejects a delayed unstake ticket funded %s', (_label, lamports) => {
       const tampered = mutate(
         MSOL_FIXTURES.unstakeDelayed,
@@ -244,6 +243,21 @@ describe('MarinadeMsolValidator via Shield', () => {
       );
 
       expect(validate(tampered).isValid).toBe(false);
+    });
+
+    it.each([
+      ['with the current mainnet rent', 1_097_280n],
+      ['at the limit', 1_503_360n],
+    ])('accepts a delayed unstake ticket funded %s', (_label, lamports) => {
+      const tampered = mutate(
+        MSOL_FIXTURES.unstakeDelayed,
+        replaceData((data) => {
+          data.writeBigUInt64LE(lamports, data.length - 48);
+          return data;
+        }, 0),
+      );
+
+      expect(validate(tampered).isValid).toBe(true);
     });
 
     it('reads the ticket funding at its fixed offset when data has trailing bytes', () => {
