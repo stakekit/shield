@@ -108,7 +108,14 @@ export class MarinadeMsolValidator extends BaseValidator {
             declared.shareAmount,
             MSOL_UNSTAKE_SHARE_MARGIN,
           );
-        return instructions.length === 1
+        const isInstant = instructions.length === 1;
+        const requested = args?.useInstantExecution;
+        if (requested !== undefined && requested !== isInstant) {
+          return this.blocked('Unstake speed does not match the request', {
+            useInstantExecution: requested,
+          });
+        }
+        return isInstant
           ? this.validateLiquidUnstake(instructions, userAddress, matchesShares)
           : this.validateOrderUnstake(instructions, userAddress, matchesShares);
       }

@@ -40,6 +40,12 @@ export type ActionArguments = {
   nominatorAddress?: string;
   receiverAddress?: string;
   nftIds?: string[];
+  /**
+   * The execution speed requested for an exit that offers both. For Marinade mSOL,
+   * `true` requires a liquid unstake and `false` a delayed unstake ticket; omitted
+   * accepts either.
+   */
+  useInstantExecution?: boolean;
 };
 
 export interface FeeConfiguration {

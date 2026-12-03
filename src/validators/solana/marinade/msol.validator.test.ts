@@ -460,3 +460,38 @@ describe('MarinadeMsolValidator receiver', () => {
     },
   );
 });
+
+describe('MarinadeMsolValidator instant execution', () => {
+  function validateWithInstant(
+    unsignedTransaction: string,
+    useInstantExecution: boolean,
+  ) {
+    return shield.validate({
+      yieldId,
+      unsignedTransaction,
+      userAddress: FIXTURE_USER,
+      args: { useInstantExecution },
+    });
+  }
+
+  it.each([
+    ['unstakeInstant', true, true],
+    ['unstakeInstant', false, false],
+    ['unstakeDelayed', false, true],
+    ['unstakeDelayed', true, false],
+  ] as const)(
+    'for %s with useInstantExecution %p returns isValid %p',
+    (name, useInstantExecution, expected) => {
+      expect(
+        validateWithInstant(MSOL_FIXTURES[name], useInstantExecution).isValid,
+      ).toBe(expected);
+    },
+  );
+
+  it.each([['stake'], ['withdraw'], ['createAccount']] as const)(
+    'ignores useInstantExecution on %s',
+    (name) => {
+      expect(validateWithInstant(MSOL_FIXTURES[name], true).isValid).toBe(true);
+    },
+  );
+});

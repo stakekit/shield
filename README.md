@@ -261,6 +261,8 @@ Amount checks are opt-in and use base-unit integer strings, as above.
 
 The Yield API takes an mSOL exit `amount` in SOL and converts it to mSOL, so declare unstakes in mSOL as `shareAmount`. Take it from the user's request, never from the transaction being validated: for a full exit, the user's mSOL balance in base units; for a partial exit, the requested SOL amount converted at the same mSOL price the Yield API used. Shield blocks an mSOL unstake declared with `amount`, a `shareAmount` on any other Marinade transaction, and both fields together. Token account creation and ticket claims carry no amount.
 
+Pass the exit's `useInstantExecution` as `args.useInstantExecution` to check the unstake path: `true` requires a liquid unstake and `false` a delayed unstake ticket. When it is omitted, either is accepted. mSOL transactions always pay the user, so a declared `receiverAddress` other than the user is blocked.
+
 ## API Reference
 
 ### `shield.validate(request)`
