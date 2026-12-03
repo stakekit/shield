@@ -242,19 +242,11 @@ export class SolanaNativeStakingValidator extends BaseValidator {
     }
 
     const stakeAccounts = args?.stakeAccounts;
-    const enforceStakeAccountsAllowlist =
-      !isNullOrUndefined(stakeAccounts) && stakeAccounts.length > 0;
-
-    if (
-      enforceStakeAccountsAllowlist &&
-      !stakeAccounts.every(isNonEmptyString)
-    ) {
+    const allowlist = this.parseStakeAccountsAllowlist(stakeAccounts);
+    if (allowlist === 'invalid') {
       return this.blocked('Invalid stakeAccounts argument for MERGE');
     }
-
-    const allowedStakeAccounts = enforceStakeAccountsAllowlist
-      ? new Set(stakeAccounts)
-      : undefined;
+    const allowedStakeAccounts = allowlist;
 
     for (let i = 2; i < instructions.length; i++) {
       const merge = instructions[i];
@@ -263,7 +255,7 @@ export class SolanaNativeStakingValidator extends BaseValidator {
           actual: merge.instructionType,
         });
       }
-      if (merge.accounts.at(4)?.pubkey.toBase58() !== userAddress) {
+      if (!this.isUserSignedMergeAuthority(merge, userAddress)) {
         return this.blocked(
           `Merge authority for instruction ${i} is not user address`,
         );
@@ -406,19 +398,11 @@ export class SolanaNativeStakingValidator extends BaseValidator {
     }
 
     const stakeAccounts = args?.stakeAccounts;
-    const enforceStakeAccountsAllowlist =
-      !isNullOrUndefined(stakeAccounts) && stakeAccounts.length > 0;
-
-    if (
-      enforceStakeAccountsAllowlist &&
-      !stakeAccounts.every(isNonEmptyString)
-    ) {
+    const allowlist = this.parseStakeAccountsAllowlist(stakeAccounts);
+    if (allowlist === 'invalid') {
       return this.blocked('Invalid stakeAccounts argument for SPLIT');
     }
-
-    const allowedStakeAccounts = enforceStakeAccountsAllowlist
-      ? new Set(stakeAccounts)
-      : undefined;
+    const allowedStakeAccounts = allowlist;
 
     let idx = 2;
     const mergeDestinations: string[] = [];
@@ -433,7 +417,7 @@ export class SolanaNativeStakingValidator extends BaseValidator {
           max: maxMerges,
         });
       }
-      if (merge.accounts.at(4)?.pubkey.toBase58() !== userAddress) {
+      if (!this.isUserSignedMergeAuthority(merge, userAddress)) {
         return this.blocked(
           `Merge authority for instruction ${idx} is not user address`,
         );
@@ -599,6 +583,41 @@ export class SolanaNativeStakingValidator extends BaseValidator {
     );
   }
 
+  /**
+   * The caller's stake account allowlist: undefined when omitted or empty, 'invalid' when it is
+   * not an array of non-empty strings. Direct `Shield.validate` callers skip the JSON schema, so
+   * the type is checked here.
+   */
+  private parseStakeAccountsAllowlist(
+    stakeAccounts: unknown,
+  ): Set<string> | undefined | 'invalid' {
+    if (isNullOrUndefined(stakeAccounts)) {
+      return undefined;
+    }
+    if (!Array.isArray(stakeAccounts)) {
+      return 'invalid';
+    }
+    if (stakeAccounts.length === 0) {
+      return undefined;
+    }
+    if (!stakeAccounts.every(isNonEmptyString)) {
+      return 'invalid';
+    }
+    return new Set(stakeAccounts);
+  }
+
+  /** The Merge's stake authority is the user and is marked as a signer of the message. */
+  private isUserSignedMergeAuthority(
+    merge: DecodedInstruction,
+    userAddress: string,
+  ): boolean {
+    const authority = merge.accounts.at(4);
+    return (
+      authority?.pubkey.toBase58() === userAddress &&
+      authority.isSigner === true
+    );
+  }
+
   private isStakeInstruction(
     instruction: DecodedInstruction,
     expectedType: string,
@@ -650,7 +669,10 @@ export class SolanaNativeStakingValidator extends BaseValidator {
         case 5:
           return 'Deactivate';
         case 7:
-          return 'Merge';
+          // Stake instructions carry a u32 discriminator; Merge has no payload after it
+          return data.length >= 4 && data.readUInt32LE(0) === 7
+            ? 'Merge'
+            : 'Unknown';
         case 10:
           return 'CreateAccountWithSeed';
         default:

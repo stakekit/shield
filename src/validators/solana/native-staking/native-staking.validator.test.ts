@@ -4,6 +4,7 @@ import {
   StakeProgram,
   SystemProgram,
   Transaction,
+  TransactionInstruction,
 } from '@solana/web3.js';
 import { Shield } from '../../../shield';
 import { TransactionType } from '../../../types';
@@ -1134,10 +1135,10 @@ describe('SolanaNativeStakingValidator via Shield', () => {
       expect(result.isValid).toBe(false);
       expect(result.reason).toContain('No matching operation pattern found');
       expect(
-        result.details?.attempts?.some((attempt) =>
-          attempt.reason?.includes('Missing or invalid SetComputeUnitLimit'),
-        ),
-      ).toBe(true);
+        result.details?.attempts?.find(
+          (attempt) => attempt.type === TransactionType.MERGE,
+        )?.reason,
+      ).toBe('Missing or invalid SetComputeUnitLimit');
     });
 
     it('should reject MERGE with missing SetComputeUnitPrice', () => {
@@ -1176,10 +1177,10 @@ describe('SolanaNativeStakingValidator via Shield', () => {
       expect(result.isValid).toBe(false);
       expect(result.reason).toContain('No matching operation pattern found');
       expect(
-        result.details?.attempts?.some((attempt) =>
-          attempt.reason?.includes('Missing or invalid SetComputeUnitPrice'),
-        ),
-      ).toBe(true);
+        result.details?.attempts?.find(
+          (attempt) => attempt.type === TransactionType.MERGE,
+        )?.reason,
+      ).toBe('Missing or invalid SetComputeUnitPrice');
     });
 
     it('should reject MERGE with non-Merge instruction in loop', () => {
@@ -1455,6 +1456,96 @@ describe('SolanaNativeStakingValidator via Shield', () => {
 
       expect(result.isValid).toBe(true);
       expect(result.detectedType).toBe(TransactionType.MERGE);
+    });
+
+    const buildMergeTx = (
+      mutate: (instruction: TransactionInstruction) => TransactionInstruction,
+      feePayer: PublicKey,
+    ): string => {
+      const transaction = new Transaction();
+      transaction.add(
+        ComputeBudgetProgram.setComputeUnitLimit({ units: 350000 }),
+        ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1 }),
+      );
+      const [merge] = StakeProgram.merge({
+        stakePubkey: destinationStake,
+        sourceStakePubKey: sourceStakes[0],
+        authorizedPubkey: new PublicKey(userAddress),
+      }).instructions;
+      transaction.add(mutate(merge));
+      transaction.recentBlockhash = '11111111111111111111111111111111';
+      transaction.feePayer = feePayer;
+      return transaction
+        .serialize({ requireAllSignatures: false, verifySignatures: false })
+        .toString('hex');
+    };
+
+    const mergeAttemptReason = (result: ReturnType<Shield['validate']>) =>
+      result.details?.attempts?.find(
+        (attempt) => attempt.type === TransactionType.MERGE,
+      )?.reason;
+
+    it('should reject MERGE when stakeAccounts is not an array', () => {
+      const result = shield.validate({
+        yieldId,
+        unsignedTransaction: buildMergeTx(
+          (merge) => merge,
+          new PublicKey(userAddress),
+        ),
+        userAddress,
+        args: { stakeAccounts: {} as unknown as string[] },
+      });
+
+      expect(result.isValid).toBe(false);
+      expect(mergeAttemptReason(result)).toBe(
+        'Invalid stakeAccounts argument for MERGE',
+      );
+    });
+
+    it('should reject MERGE whose user authority is not a signer', () => {
+      const result = shield.validate({
+        yieldId,
+        unsignedTransaction: buildMergeTx(
+          (merge) =>
+            new TransactionInstruction({
+              programId: merge.programId,
+              data: merge.data,
+              keys: merge.keys.map((key, index) =>
+                index === 4 ? { ...key, isSigner: false } : key,
+              ),
+            }),
+          sourceStakes[2],
+        ),
+        userAddress,
+        args: mergeArgs(),
+      });
+
+      expect(result.isValid).toBe(false);
+      expect(mergeAttemptReason(result)).toBe(
+        'Merge authority for instruction 2 is not user address',
+      );
+    });
+
+    it('should reject a Stake instruction with a truncated Merge discriminator', () => {
+      const result = shield.validate({
+        yieldId,
+        unsignedTransaction: buildMergeTx(
+          (merge) =>
+            new TransactionInstruction({
+              programId: merge.programId,
+              keys: merge.keys,
+              data: Buffer.from([7]),
+            }),
+          new PublicKey(userAddress),
+        ),
+        userAddress,
+        args: mergeArgs(),
+      });
+
+      expect(result.isValid).toBe(false);
+      expect(mergeAttemptReason(result)).toBe(
+        'Instruction 2 must be a Merge instruction',
+      );
     });
 
     it('should reject MERGE with wrong authority', () => {
@@ -2215,10 +2306,10 @@ describe('SolanaNativeStakingValidator via Shield', () => {
       expect(result.isValid).toBe(false);
       expect(result.reason).toContain('No matching operation pattern found');
       expect(
-        result.details?.attempts?.some((attempt) =>
-          attempt.reason?.includes('Missing or invalid SetComputeUnitLimit'),
-        ),
-      ).toBe(true);
+        result.details?.attempts?.find(
+          (attempt) => attempt.type === TransactionType.SPLIT,
+        )?.reason,
+      ).toBe('Missing or invalid SetComputeUnitLimit');
     });
 
     it('should reject SPLIT with missing SetComputeUnitPrice', () => {
@@ -2275,10 +2366,10 @@ describe('SolanaNativeStakingValidator via Shield', () => {
       expect(result.isValid).toBe(false);
       expect(result.reason).toContain('No matching operation pattern found');
       expect(
-        result.details?.attempts?.some((attempt) =>
-          attempt.reason?.includes('Missing or invalid SetComputeUnitPrice'),
-        ),
-      ).toBe(true);
+        result.details?.attempts?.find(
+          (attempt) => attempt.type === TransactionType.SPLIT,
+        )?.reason,
+      ).toBe('Missing or invalid SetComputeUnitPrice');
     });
 
     it('should reject SPLIT with missing AllocateWithSeed', () => {
@@ -3527,6 +3618,22 @@ describe('SolanaNativeStakingValidator via Shield', () => {
 
         expect(result.isValid).toBe(true);
         expect(result.detectedType).toBe(TransactionType.SPLIT);
+      });
+
+      it('should reject when stakeAccounts is not an array', () => {
+        const result = shield.validate({
+          yieldId,
+          unsignedTransaction: buildPlainSplitTx(sourceStake),
+          userAddress,
+          args: { stakeAccounts: {} as unknown as string[] },
+        });
+
+        expect(result.isValid).toBe(false);
+        expect(
+          result.details?.attempts?.find(
+            (attempt) => attempt.type === TransactionType.SPLIT,
+          )?.reason,
+        ).toBe('Invalid stakeAccounts argument for SPLIT');
       });
 
       it('should reject when Split source is not in stakeAccounts', () => {
