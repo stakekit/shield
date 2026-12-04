@@ -1,11 +1,11 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TronWeb } from 'tronweb';
 
 /**
  * Replays recorded TronGrid responses so the SDK construction tests run offline: keyless
  * TronGrid answers most of them with HTTP 429. Run with `TRON_RECORD_FIXTURES=1` to refresh
- * `tron-node-responses.json` from the live node.
+ * `tron-node-responses.json` from the live node; responses a filtered run doesn't request are kept.
  */
 export const isRecordingTronFixtures = process.env.TRON_RECORD_FIXTURES === '1';
 
@@ -18,6 +18,11 @@ type NodeRequest = (
   payload?: unknown,
   method?: string,
 ) => Promise<unknown>;
+
+const readRecordedResponses = (): Record<string, unknown> =>
+  isRecordingTronFixtures && !existsSync(FIXTURE_PATH)
+    ? {}
+    : JSON.parse(readFileSync(FIXTURE_PATH, 'utf8'));
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -43,9 +48,7 @@ const requestWithRetry = async (
 
 /** Routes `tronWeb`'s full-node requests through the recorded responses. */
 export const useTronNodeCassette = (tronWeb: TronWeb): { save: () => void } => {
-  const recorded: Record<string, unknown> = isRecordingTronFixtures
-    ? {}
-    : JSON.parse(readFileSync(FIXTURE_PATH, 'utf8'));
+  const recorded = readRecordedResponses();
   const fullNode = tronWeb.fullNode as unknown as { request: NodeRequest };
   const liveRequest = fullNode.request.bind(fullNode);
 
