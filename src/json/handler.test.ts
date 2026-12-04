@@ -559,6 +559,23 @@ describe('handleJsonRequest', () => {
       expect(response.error.code).toBe('SCHEMA_VALIDATION_ERROR');
     });
 
+    it.each([
+      [true, true],
+      [false, true],
+      ['yes', false],
+    ])('handles args.useInstantExecution of %p', (value, accepted) => {
+      const response = call({
+        apiVersion: '1.0',
+        operation: 'validate',
+        yieldId: 'ethereum-eth-lido-staking',
+        unsignedTransaction: JSON.stringify(validLidoStakeTx),
+        userAddress,
+        args: { useInstantExecution: value },
+      });
+
+      expect(response.ok).toBe(accepted);
+    });
+
     it('should reject oversized yieldId', () => {
       const response = call({
         apiVersion: '1.0',

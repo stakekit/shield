@@ -168,6 +168,8 @@ echo '{"apiVersion":"1.0","operation":"getSupportedYieldIds"}' | npx @yieldxyz/s
 - `ethereum-eth-reth-staking`
 - `ethereum-eth-everstake-staking` (and `ethereum-hoodi-eth-everstake-staking` on the Hoodi testnet)
 - `solana-sol-native-multivalidator-staking`
+- `solana-sol-marinade-staking`
+- `solana-sol-marinade-native-max-yield-staking`
 - `tron-trx-native-staking`
 - All generic ERC4626 vault yields from: Angle, Curve, Euler, Fluid, Gearbox, Idle Finance, Lista, Morpho, Sky, SummerFi, Venus Flux, Yearn, Yo Protocol
 
@@ -246,6 +248,20 @@ shield.validate({
 
 - Default / underlying vault: **`"10"`** share wei.
 - Allocator / OAV target (`tx.to` in the registry's `allocatorVaults`): decimal-gap margin `10^(abs(inputDecimals − vaultDecimals) + 1)` — e.g. USDC 6 vs shares 18 → `10^13` — except a small hardcoded set of OAVs that stay at `"10"` for parity with the Yield API exit path.
+
+### Amount intent (`args`) — Marinade
+
+Amount checks are opt-in and use base-unit integer strings, as above.
+
+| Yield | Transaction | Pass to Shield | Match rule |
+| ----- | ----------- | -------------- | ---------- |
+| `solana-sol-marinade-staking` | Deposit (STAKE) | `args.amount` (SOL lamports) | Exact |
+| `solana-sol-marinade-staking` | Liquid or delayed unstake (UNSTAKE) | `args.shareAmount` (mSOL base units) | Within **1** (full-balance exits round up by one) |
+| `solana-sol-marinade-native-max-yield-staking` | STAKE, UNSTAKE, WITHDRAW | `args.amount` (SOL lamports) | Exact |
+
+The Yield API takes an mSOL exit `amount` in SOL and converts it to mSOL, so declare unstakes in mSOL as `shareAmount`. Take it from the user's request, never from the transaction being validated: for a full exit, the user's mSOL balance in base units; for a partial exit, the requested SOL amount converted at the same mSOL price the Yield API used. Shield blocks an mSOL unstake declared with `amount`, a `shareAmount` on any other Marinade transaction, and both fields together. Token account creation and ticket claims carry no amount.
+
+Pass the exit's `useInstantExecution` as `args.useInstantExecution` to check the unstake path: `true` requires a liquid unstake and `false` a delayed unstake ticket. When it is omitted, either is accepted. mSOL transactions always pay the user, so a declared `receiverAddress` other than the user is blocked.
 
 ## API Reference
 

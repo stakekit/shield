@@ -63,6 +63,7 @@ export const requestSchema = {
           items: { type: 'string', maxLength: 128 },
           maxItems: 100,
         },
+        useInstantExecution: { type: 'boolean' },
       },
     },
     context: {
