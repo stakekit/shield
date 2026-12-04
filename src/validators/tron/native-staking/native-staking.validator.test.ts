@@ -1,6 +1,10 @@
 import { Shield } from '../../../shield';
 import { TransactionType } from '../../../types';
 import { TronWeb } from 'tronweb';
+import {
+  isRecordingTronFixtures,
+  useTronNodeCassette,
+} from './__fixtures__/tron-node-cassette';
 
 describe('TronValidator via Shield', () => {
   const shield = new Shield();
@@ -9,9 +13,18 @@ describe('TronValidator via Shield', () => {
   const tronWeb = new TronWeb({
     fullHost: 'https://api.trongrid.io',
   });
+  const cassette = useTronNodeCassette(tronWeb);
 
+  if (isRecordingTronFixtures) {
+    jest.setTimeout(120_000);
+  }
+  afterAll(() => cassette.save());
+
+  // spaces out live requests while recording; replayed responses need no pacing
   const delay = (ms: number) =>
-    new Promise((resolve) => setTimeout(resolve, ms));
+    isRecordingTronFixtures
+      ? new Promise((resolve) => setTimeout(resolve, ms))
+      : Promise.resolve();
 
   describe('isSupported', () => {
     it('should support tron-trx-native-staking yield', () => {
