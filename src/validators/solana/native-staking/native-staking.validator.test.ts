@@ -1067,7 +1067,7 @@ describe('SolanaNativeStakingValidator via Shield', () => {
         ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1 }),
       );
 
-      Array.from({ length: 11 }, (_, i) =>
+      Array.from({ length: 16 }, (_, i) =>
         transaction.add(
           StakeProgram.merge({
             stakePubkey: destinationStake,
@@ -1461,11 +1461,12 @@ describe('SolanaNativeStakingValidator via Shield', () => {
     const buildMergeTx = (
       mutate: (instruction: TransactionInstruction) => TransactionInstruction,
       feePayer: PublicKey,
+      { units = 350000, microLamports = 1 } = {},
     ): string => {
       const transaction = new Transaction();
       transaction.add(
-        ComputeBudgetProgram.setComputeUnitLimit({ units: 350000 }),
-        ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1 }),
+        ComputeBudgetProgram.setComputeUnitLimit({ units }),
+        ComputeBudgetProgram.setComputeUnitPrice({ microLamports }),
       );
       const [merge] = StakeProgram.merge({
         stakePubkey: destinationStake,
@@ -1524,6 +1525,94 @@ describe('SolanaNativeStakingValidator via Shield', () => {
       expect(mergeAttemptReason(result)).toBe(
         'Merge authority for instruction 2 is not user address',
       );
+    });
+
+    it('should accept a batch of 15 merges, the most StakeKit builds in one MERGE', () => {
+      const userPubkey = new PublicKey(userAddress);
+      const transaction = new Transaction();
+      transaction.add(
+        ComputeBudgetProgram.setComputeUnitLimit({ units: 400000 }),
+        ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 500000 }),
+      );
+      Array.from({ length: 15 }, (_, i) =>
+        transaction.add(
+          StakeProgram.merge({
+            stakePubkey: destinationStake,
+            sourceStakePubKey: sourceStakes[i % sourceStakes.length],
+            authorizedPubkey: userPubkey,
+          }),
+        ),
+      );
+      transaction.recentBlockhash = '11111111111111111111111111111111';
+      transaction.feePayer = userPubkey;
+
+      const result = shield.validate({
+        yieldId,
+        unsignedTransaction: transaction
+          .serialize({ requireAllSignatures: false, verifySignatures: false })
+          .toString('hex'),
+        userAddress,
+        args: mergeArgs([destinationStake, ...sourceStakes]),
+      });
+
+      expect(result.isValid).toBe(true);
+      expect(result.detectedType).toBe(TransactionType.MERGE);
+    });
+
+    it('should reject MERGE with a compute unit price above the maximum', () => {
+      const result = shield.validate({
+        yieldId,
+        unsignedTransaction: buildMergeTx(
+          (merge) => merge,
+          new PublicKey(userAddress),
+          { microLamports: 500001 },
+        ),
+        userAddress,
+        args: mergeArgs(),
+      });
+
+      expect(result.isValid).toBe(false);
+      expect(mergeAttemptReason(result)).toBe(
+        'Compute unit price exceeds the maximum',
+      );
+    });
+
+    it('should reject MERGE with a compute unit limit above the network maximum', () => {
+      const result = shield.validate({
+        yieldId,
+        unsignedTransaction: buildMergeTx(
+          (merge) => merge,
+          new PublicKey(userAddress),
+          { units: 1400001 },
+        ),
+        userAddress,
+        args: mergeArgs(),
+      });
+
+      expect(result.isValid).toBe(false);
+      expect(mergeAttemptReason(result)).toBe(
+        'Compute unit limit exceeds the maximum',
+      );
+    });
+
+    it('should accept MERGE whose user signs outside the fifth account slot', () => {
+      const result = shield.validate({
+        yieldId,
+        unsignedTransaction: buildMergeTx(
+          (merge) =>
+            new TransactionInstruction({
+              programId: merge.programId,
+              data: merge.data,
+              keys: [merge.keys[0], merge.keys[1], merge.keys[4]],
+            }),
+          new PublicKey(userAddress),
+        ),
+        userAddress,
+        args: mergeArgs(),
+      });
+
+      expect(result.isValid).toBe(true);
+      expect(result.detectedType).toBe(TransactionType.MERGE);
     });
 
     it('should reject a Stake instruction with a truncated Merge discriminator', () => {

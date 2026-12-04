@@ -9,6 +9,13 @@ import { isNonEmptyString, isNullOrUndefined } from '../../../utils/validation';
 import { BaseValidator } from '../../base.validator';
 import { decodeSolanaTransaction, SolanaInstruction } from '../decode';
 
+/** Merges a standalone MERGE batches, as StakeKit builds it (MAX_MERGE_INSTRUCTIONS). */
+const MAX_STANDALONE_MERGES = 15;
+/** The network's per-transaction compute unit ceiling. */
+const MAX_COMPUTE_UNIT_LIMIT = 1_400_000;
+/** StakeKit's priority fee ceiling, in micro-lamports per compute unit. */
+const MAX_COMPUTE_UNIT_PRICE_MICRO_LAMPORTS = 500_000n;
+
 type DecodedInstruction = {
   programId: string;
   instructionType: string; // Decoded from data[0]
@@ -216,7 +223,7 @@ export class SolanaNativeStakingValidator extends BaseValidator {
     args?: ActionArguments,
   ): ValidationResult {
     const minInstructions = 3;
-    const maxInstructions = 12;
+    const maxInstructions = 2 + MAX_STANDALONE_MERGES;
 
     if (
       instructions.length < minInstructions ||
@@ -237,6 +244,14 @@ export class SolanaNativeStakingValidator extends BaseValidator {
       !this.isComputeBudgetInstruction(instructions[1], 'SetComputeUnitPrice')
     ) {
       return this.blocked('Missing or invalid SetComputeUnitPrice');
+    }
+    // the fee payer pays the priority fee even when the merges fail
+    const priorityFeeBlock = this.checkPriorityFeeBounds(
+      instructions[0],
+      instructions[1],
+    );
+    if (priorityFeeBlock !== null) {
+      return priorityFeeBlock;
     }
 
     const stakeAccounts = args?.stakeAccounts;
@@ -604,16 +619,56 @@ export class SolanaNativeStakingValidator extends BaseValidator {
     return new Set(stakeAccounts);
   }
 
-  /** The Merge's stake authority is the user and is marked as a signer of the message. */
+  /**
+   * The user signs the Merge as one of its accounts after the two stake accounts. The stake
+   * program checks the staker against every signer of the instruction, not a fixed position,
+   * so the user may sit at any of them.
+   */
   private isUserSignedMergeAuthority(
     merge: DecodedInstruction,
     userAddress: string,
   ): boolean {
-    const authority = merge.accounts.at(4);
-    return (
-      authority?.pubkey.toBase58() === userAddress &&
-      authority.isSigner === true
-    );
+    return merge.accounts
+      .slice(2)
+      .some(
+        (account) =>
+          account.pubkey.toBase58() === userAddress &&
+          account.isSigner === true,
+      );
+  }
+
+  /**
+   * Blocks a compute unit limit above the network ceiling or a price above StakeKit's, so the
+   * priority fee stays bounded.
+   */
+  private checkPriorityFeeBounds(
+    computeUnitLimit: DecodedInstruction,
+    computeUnitPrice: DecodedInstruction,
+  ): ValidationResult | null {
+    const units =
+      computeUnitLimit.data.length >= 5
+        ? computeUnitLimit.data.readUInt32LE(1)
+        : null;
+    if (units === null || units > MAX_COMPUTE_UNIT_LIMIT) {
+      return this.blocked('Compute unit limit exceeds the maximum', {
+        max: MAX_COMPUTE_UNIT_LIMIT,
+        actual: units,
+      });
+    }
+    const microLamports =
+      computeUnitPrice.data.length >= 9
+        ? computeUnitPrice.data.readBigUInt64LE(1)
+        : null;
+    if (
+      microLamports === null ||
+      microLamports > MAX_COMPUTE_UNIT_PRICE_MICRO_LAMPORTS
+    ) {
+      return this.blocked('Compute unit price exceeds the maximum', {
+        max: MAX_COMPUTE_UNIT_PRICE_MICRO_LAMPORTS.toString(),
+        actual: microLamports?.toString() ?? null,
+      });
+    }
+    return null;
   }
 
   private isStakeInstruction(
