@@ -114,6 +114,13 @@ describe('LidoValidator wstETH flows', () => {
       );
     });
 
+    it('rejects submit without ETH value', () => {
+      const data = iface.encodeFunctionData('submit', [REFERRAL]);
+      expect(
+        rejectionReason(buildTx(STETH, data), TransactionType.STAKE),
+      ).toContain('Stake must send ETH value');
+    });
+
     it('rejects stakeETH calldata sent to the stETH contract', () => {
       const tx = buildTx(STETH, stakeEthData, ONE_ETH);
       expect(rejectionReason(tx, TransactionType.STAKE)).toContain(

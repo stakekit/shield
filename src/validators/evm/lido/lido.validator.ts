@@ -142,9 +142,10 @@ export class LidoValidator extends BaseEVMValidator {
       });
     }
 
-    if (expectedMethod === 'stakeETH' && BigInt(tx.value ?? '0') <= 0n) {
+    const value = BigInt(tx.value ?? '0');
+    if (value <= 0n) {
       return this.blocked('Stake must send ETH value', {
-        value: BigInt(tx.value ?? '0').toString(),
+        value: value.toString(),
       });
     }
 
@@ -299,6 +300,7 @@ export class LidoValidator extends BaseEVMValidator {
     tx: EVMTransaction,
     method: 'wrap' | 'unwrap',
   ): ValidationResult {
+    const label = method === 'wrap' ? 'Wrap' : 'Unwrap';
     if (tx.to?.toLowerCase() !== LIDO_CONTRACTS.wstETH.toLowerCase()) {
       return this.blocked('Transaction not to Lido wstETH contract', {
         expected: LIDO_CONTRACTS.wstETH,
@@ -308,7 +310,7 @@ export class LidoValidator extends BaseEVMValidator {
 
     const value = BigInt(tx.value ?? '0');
     if (value > 0n) {
-      return this.blocked(`${method} should not send ETH value`, {
+      return this.blocked(`${label} should not send ETH value`, {
         value: value.toString(),
       });
     }
@@ -327,7 +329,7 @@ export class LidoValidator extends BaseEVMValidator {
 
     const [amount] = parsed.args;
     if (BigInt(amount) <= 0n) {
-      return this.blocked(`${method} amount must be greater than zero`);
+      return this.blocked(`${label} amount must be greater than zero`);
     }
 
     return this.safe();
