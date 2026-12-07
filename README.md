@@ -181,6 +181,20 @@ echo '{"apiVersion":"1.0","operation":"getSupportedYieldIds"}' | npx @yieldxyz/s
 
 > **Note:** Aave, Maple, Spark use non-standard transaction flows and are not yet supported. Protocol-specific validators for these will be added in a future release.
 
+### Lido Operations
+
+Shield validates the following operations for `ethereum-eth-lido-staking`:
+
+| Operation          | Transaction Type | Description                                                            |
+| ------------------ | ---------------- | ---------------------------------------------------------------------- |
+| Stake to stETH     | STAKE            | `submit` on stETH with the Yield.xyz referral                          |
+| Stake to wstETH    | STAKE            | `stakeETH` on the wstETH referral staker with the Yield.xyz referral   |
+| Approve            | APPROVAL         | stETH or wstETH to the withdrawal queue, or stETH to wstETH for a wrap |
+| Request withdrawal | UNSTAKE          | `requestWithdrawals` or `requestWithdrawalsWstETH` owned by the user   |
+| Claim              | CLAIM_UNSTAKED   | `claimWithdrawal` or `claimWithdrawals` on the withdrawal queue        |
+| Wrap stETH         | WRAP             | `wrap` on wstETH                                                       |
+| Unwrap wstETH      | UNWRAP           | `unwrap` on wstETH                                                     |
+
 ### ERC4626 Vault Operations
 
 Shield validates the following operations for all supported ERC4626 vaults:

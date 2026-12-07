@@ -210,7 +210,7 @@ describe('Shield', () => {
         expect(result.detectedType).toBeUndefined();
         expect(result.details?.attempts).toBeDefined();
         expect(Array.isArray(result.details?.attempts)).toBe(true);
-        expect(result.details?.attempts?.length).toBe(3); // STAKE, UNSTAKE, CLAIM_UNSTAKED
+        expect(result.details?.attempts?.length).toBe(6); // STAKE, UNSTAKE, CLAIM_UNSTAKED, APPROVAL, WRAP, UNWRAP
 
         result.details?.attempts?.forEach((attempt: any) => {
           expect(attempt.type).toBeDefined();

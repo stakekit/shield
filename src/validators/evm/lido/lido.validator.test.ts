@@ -115,7 +115,9 @@ describe('LidoValidator via Shield', () => {
       const stakeAttempt = result.details?.attempts?.find(
         (a: any) => a.type === TransactionType.STAKE,
       );
-      expect(stakeAttempt?.reason).toContain('not to Lido stETH contract');
+      expect(stakeAttempt?.reason).toContain(
+        'Transaction not to a Lido staking contract',
+      );
     });
 
     it('should reject stake with wrong method', () => {
@@ -468,7 +470,7 @@ describe('LidoValidator via Shield', () => {
       expect(result.isValid).toBe(true);
     });
 
-    it('should reject APPROVAL transaction when treated as UNSTAKE', () => {
+    it('should detect a stETH exit approval as APPROVAL, not UNSTAKE', () => {
       const approval = {
         from: '0x034A21184A8832EBa5D9fcD61D533D0d641ECe12',
         to: '0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84',
@@ -491,8 +493,8 @@ describe('LidoValidator via Shield', () => {
         userAddress: approval.from,
       });
 
-      expect(result.isValid).toBe(false);
-      expect(result.reason).toContain('No matching operation pattern found'); // Previously: toContain('not to Lido Withdrawal Queue contract');
+      expect(result.isValid).toBe(true);
+      expect(result.detectedType).toBe(TransactionType.APPROVAL);
     });
   });
 
