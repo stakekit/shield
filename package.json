@@ -78,7 +78,8 @@
   },
   "pnpm": {
     "overrides": {
-      "handlebars": ">=4.7.10"
+      "handlebars": ">=4.7.10",
+      "cross-spawn": "^7.1.2"
     },
     "onlyBuiltDependencies": [
       "esbuild"
