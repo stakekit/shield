@@ -119,7 +119,7 @@ export function handleJsonRequest(jsonInput: string): string {
         );
       }
     }
-  } catch (e) {
+  } catch {
     // SECURITY: Never expose internal error details in production
     return JSON.stringify(
       errorResponse(

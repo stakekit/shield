@@ -34,7 +34,7 @@ async function main(): Promise<void> {
     // unflushed buffer when stdout is a pipe, truncating large responses
     // (e.g. getSupportedYieldIds) at the ~64KB pipe-buffer boundary.
     process.stdout.write(output + '\n', () => process.exit(0));
-  } catch (error) {
+  } catch {
     // SECURITY: Output valid JSON even on catastrophic failure
     const errorResponse = {
       ok: false,

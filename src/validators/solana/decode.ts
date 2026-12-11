@@ -17,8 +17,7 @@ export type DecodedSolanaTransaction = {
 };
 
 export type DecodeResult =
-  | { ok: true; tx: DecodedSolanaTransaction }
-  | { ok: false; error: string };
+  { ok: true; tx: DecodedSolanaTransaction } | { ok: false; error: string };
 
 /**
  * Decodes a hex-encoded legacy Solana transaction, signed or unsigned.
