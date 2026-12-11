@@ -41,6 +41,13 @@ export type ActionArguments = {
   receiverAddress?: string;
   nftIds?: string[];
   /**
+   * Solana MERGE / SPLIT (optional): signer-controlled stake account pubkeys.
+   * When it lists at least one account, every merge destination and source, and
+   * the SPLIT source stake account, must be in it. An empty list is the same as
+   * omitting it.
+   */
+  stakeAccounts?: string[];
+  /**
    * The execution speed requested for an exit that offers both. For Marinade mSOL,
    * `true` requires a liquid unstake and `false` a delayed unstake ticket; omitted
    * accepts either.
